@@ -64,21 +64,18 @@ services:
       POSTGRES_USER: douceville
       POSTGRES_PASSWORD: $POSTGRES_PASSWORD
 
-  # Valhalla (ROUTING_PROVIDER=valhalla) : lit les tuiles à la demande sur un
-  # stockage S3 compatible (VALHALLA_TILE_URL, terminée par /{tilePath}) et les
-  # garde dans ./.valhalla/tiles. La carte de connectivité est désactivée :
-  # Valhalla la construit au démarrage à partir des seules tuiles locales
-  # (aucune ici au départ) et rejetterait alors tous les itinéraires
-  # (« unconnected regions »). Aucune construction de tuiles ici : elles
-  # sont produites et déposées par scripts/build_valhalla_tiles.sh, sur une
-  # machine de build. Démarrage : docker compose --profile valhalla up -d
+  # Valhalla (ROUTING_PROVIDER=valhalla) : lit les tuiles locales de
+  # $JOHNCLOUD_ROOT/$COMPOSE_PROJECT_NAME/valhalla/tiles (/data/tiles). Aucune
+  # construction ici : les tuiles sont produites par
+  # scripts/build_valhalla_tiles.sh (dépôt douceville) sur une machine de
+  # build, puis copiées dans ce répertoire (rsync --delete). Le service refuse
+  # de démarrer sans tuiles ; après une mise à jour : up -d --force-recreate.
   valhalla:
     image: ${VALHALLA_IMAGE:-ghcr.io/valhalla/valhalla:3.9.3}
     restart: unless-stopped
     volumes:
       - ${JOHNCLOUD_ROOT:?Missing JOHNCLOUD_ROOT}/${COMPOSE_PROJECT_NAME:?Missing COMPOSE_PROJECT_NAME}/valhalla:/data
     environment:
-      VALHALLA_TILE_URL: ${VALHALLA_TILE_URL:-}
       VALHALLA_CACHE_BYTES: ${VALHALLA_CACHE_BYTES:-300000000}
       VALHALLA_THREADS: ${VALHALLA_THREADS:-4}
     healthcheck:
@@ -86,20 +83,20 @@ services:
       interval: 30s
       timeout: 5s
       retries: 3
-      start_period: 30s
+      # Carte de connectivité construite au démarrage à partir des tuiles.
+      start_period: 120s
     command:
       - bash
       - -euc
       - |
-        : "$${VALHALLA_TILE_URL:?VALHALLA_TILE_URL is required (public S3 URL ending with /{tilePath})}"
-        mkdir -p /data/tiles
-        auth=()
+        if [ -z "$$(find /data/tiles -name '*.gph' 2>/dev/null | head -n 1)" ]; then
+          echo "error: no tiles in /data/tiles: build them with scripts/build_valhalla_tiles.sh and copy them to ${JOHNCLOUD_ROOT}/${COMPOSE_PROJECT_NAME}/valhalla/tiles on the host" >&2
+          exit 1
+        fi
         valhalla_build_config \
           --mjolnir-tile-dir /data/tiles --mjolnir-tile-extract '' --mjolnir-traffic-extract '' \
-          --mjolnir-tile-url "$$VALHALLA_TILE_URL" "$${auth[@]}" \
           --mjolnir-use-lru-mem-cache True --mjolnir-max-cache-size "$$VALHALLA_CACHE_BYTES" \
           --mjolnir-admin '' --mjolnir-timezone '' \
-          --loki-use-connectivity False \
           --service-limits-isochrone-max-contours 12 --service-limits-isochrone-max-time-contour 120 \
           > /data/valhalla.json
         exec valhalla_service /data/valhalla.json "$$VALHALLA_THREADS"
