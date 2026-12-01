@@ -1,0 +1,28 @@
+services:
+  step-ca:
+    image: smallstep/step-ca:0.30.2
+    user: "0:0"
+    volumes:
+      - $JOHNCLOUD_ROOT/$COMPOSE_PROJECT_NAME:/home/step
+    restart: unless-stopped
+    environment:
+      - DOCKER_STEPCA_INIT_NAME=$STEPCA_INIT_NAME
+      - DOCKER_STEPCA_INIT_DNS_NAMES=localhost,${HOST:?Missing HOST}
+      - DOCKER_STEPCA_INIT_REMOTE_MANAGEMENT=true
+      - DOCKER_STEPCA_INIT_SSH=true
+      - DOCKER_STEPCA_INIT_ACME=true
+      - DOCKER_STEPCA_INIT_PASSWORD=$STEPCA_INIT_PASSWORD
+    labels:
+      - pangolin.public-resources.$COMPOSE_PROJECT_NAME.name=$COMPOSE_PROJECT_NAME
+      - pangolin.public-resources.$COMPOSE_PROJECT_NAME.full-domain=${HOST:?Missing HOST}
+      - pangolin.public-resources.$COMPOSE_PROJECT_NAME.protocol=http
+      - pangolin.public-resources.$COMPOSE_PROJECT_NAME.ssl=true
+
+      # Warpgate serves HTTPS on its own listener; socat is a raw TCP passthrough.
+      - pangolin.public-resources.$COMPOSE_PROJECT_NAME.targets[0].method=https
+      - pangolin.public-resources.$COMPOSE_PROJECT_NAME.targets[0].port=9000
+
+networks:
+  default:
+    external: true
+    name: ${TRAEFIK_NETWORK:?Missing TRAEFIK_NETWORK}
