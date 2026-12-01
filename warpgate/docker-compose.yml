@@ -1,0 +1,45 @@
+# Warpgate itself runs NATIVELY on the host (e.g. a systemd service), NOT in
+# this stack. This stack is a single socat relay whose only two jobs are:
+#
+#   1. carry the `pangolin.public-resources.*` labels so Newt auto-discovers it
+#      exactly like any containerised service, and
+#   2. bridge its in-container port to the host-native Warpgate.
+#
+# Newt already lives on ${TRAEFIK_NETWORK} and reaches this relay by container
+# name; the relay reaches Warpgate via the host's routable IP (WARPGATE_HOST_IP).
+#
+# Why a relay instead of pointing a label straight at the host: under rootless
+# Docker a container CANNOT reach a host-native process via 127.0.0.1,
+# host.docker.internal, or a bridge gateway (those live in the rootlesskit
+# netns). The only host-bindable address a container can reach is the host's
+# real routable IP — so Warpgate must bind that, and this relay forwards to it.
+
+services:
+  relay:
+    image: alpine/socat
+    restart: unless-stopped
+    command:
+      - TCP-LISTEN:8888,fork,reuseaddr
+      - TCP:${WARPGATE_HOST_IP:?Missing WARPGATE_HOST_IP}:${WARPGATE_HOST_PORT:-8888}
+    labels:
+      - pangolin.public-resources.warpgate.name=warpgate
+      - pangolin.public-resources.warpgate.full-domain=${HOST:?Missing HOST}
+      - pangolin.public-resources.warpgate.protocol=http
+      - pangolin.public-resources.warpgate.ssl=true
+
+      # Warpgate serves HTTPS on its own listener; socat is a raw TCP passthrough.
+      - pangolin.public-resources.warpgate.targets[0].method=https
+      - pangolin.public-resources.warpgate.targets[0].port=8888
+      # - pangolin.public-resources.warpgate.auth.sso-enabled=true
+      # - pangolin.public-resources.warpgate.auth.sso-roles[0]=Member
+
+      - homepage.group=Platform
+      - homepage.name=Warpgate
+      - homepage.icon=warpgate.png
+      - homepage.href=https://${HOST:?Missing HOST}
+      - homepage.description=SSH / HTTPS / database bastion
+
+networks:
+  default:
+    external: true
+    name: ${TRAEFIK_NETWORK:?Missing TRAEFIK_NETWORK}

@@ -1,0 +1,84 @@
+# Config generated in version v0.30.6
+# yaml-language-server: $schema=https://raw.githubusercontent.com/warp-tech/warpgate/refs/heads/main/config-schema.json
+# /etc/warpgate.yaml
+
+external_host: warpgate.domain.tld
+database_url: sqlite:/var/lib/warpgate/db
+ssh:
+  enable: true
+  listen: '[::]:2222'
+  proxy_protocol: false
+  external_port: null
+  external_host: null
+  host_key_verification: prompt
+  inactivity_timeout: 5m
+  keepalive_interval: null
+  target_handshake_timeout: 30s
+sso_providers:
+  - name: authentik
+    label: "Authentik"
+    provider:
+      type: custom
+      client_id: "${WARPGATE_OIDC_CLIENT}"
+      client_secret: "${WARPGATE_OIDC_SECRET}"
+      issuer_url: "${WARPGATE_OIDC_ISSUER}"
+      scopes: [openid, profile, email, groups]
+http:
+  listen: 0.0.0.0:8888
+  proxy_protocol: false
+  external_port: 443
+  external_host: null
+  certificate: /var/lib/warpgate/tls.certificate.pem
+  key: /var/lib/warpgate/tls.key.pem
+  trust_x_forwarded_headers: true
+  session_max_age: 30m
+  cookie_max_age: 1day
+  sni_certificates: []
+kubernetes:
+  enable: false
+  listen: '[::]:8443'
+  proxy_protocol: false
+  external_port: null
+  external_host: null
+  certificate: /var/lib/warpgate/tls.certificate.pem
+  key: /var/lib/warpgate/tls.key.pem
+  session_max_age: 30m
+mysql:
+  enable: true
+  listen: '[::]:33306'
+  proxy_protocol: false
+  external_port: null
+  external_host: null
+  certificate: /var/lib/warpgate/tls.certificate.pem
+  key: /var/lib/warpgate/tls.key.pem
+  advertised_version: 8.0.3-Warpgate
+postgres:
+  enable: true
+  listen: '[::]:55432'
+  proxy_protocol: false
+  external_port: null
+  external_host: null
+  certificate: /var/lib/warpgate/tls.certificate.pem
+  key: /var/lib/warpgate/tls.key.pem
+vnc:
+  enable: false
+  listen: '[::]:5900'
+  proxy_protocol: false
+  external_port: null
+  external_host: null
+  certificate: /var/lib/warpgate/tls.certificate.pem
+  key: /var/lib/warpgate/tls.key.pem
+  enable_ard_auth: false
+rdp:
+  enable: false
+  listen: '[::]:3389'
+  proxy_protocol: false
+  external_port: null
+  external_host: null
+  certificate: /var/lib/warpgate/tls.certificate.pem
+  key: /var/lib/warpgate/tls.key.pem
+log:
+  retention: 7days
+  audit_retention: 11months 30days 3h 50m 24s
+  send_to: null
+  format: text
