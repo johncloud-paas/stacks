@@ -1,84 +1,105 @@
 services:
-  backend:
-    image: ydethe/douceville-backend:latest
+  app:
+    image: ghcr.io/umaneldi/douceville:latest
     restart: unless-stopped
     depends_on:
-      db:
+      geodb:
         condition: service_healthy
-      # addok:
-      #   condition: service_started
+      valhalla:
+        condition: service_healthy
     environment:
-      - LOGFIRE_TOKEN=$LOGFIRE_TOKEN
-      - LOGLEVEL=$LOGLEVEL
-      - OPENROUTESERVICE_KEY=$OPENROUTESERVICE_KEY
-      - POSTGRES_HOST=db
-      - ADDOK_HOST=addok
-      - POSTGRES_DB=$POSTGRES_DB
-      - POSTGRES_USER=$POSTGRES_USER
-      - POSTGRES_PASSWORD=$POSTGRES_PASSWORD
-      - API_PATH=$API_PATH
-      - NEXT_PUBLIC_SUPABASE_URL=$NEXT_PUBLIC_SUPABASE_URL
-      - NEXT_PUBLIC_SUPABASE_ANON_KEY=$NEXT_PUBLIC_SUPABASE_ANON_KEY
-      - SUPABASE_TEST_USER=$SUPABASE_TEST_USER
-      - SUPABASE_TEST_PASSWORD=$SUPABASE_TEST_PASSWORD
-      - SUPABASE_JWT_SECRET=$SUPABASE_JWT_SECRET
-      - SUPABASE_ADMIN_KEY=$SUPABASE_ADMIN_KEY
-    volumes:
-      - $JOHNCLOUD_ROOT/$COMPOSE_PROJECT_NAME/data:/code
+      POSTGRES_HOST: geodb
+      POSTGRES_PORT: 5432
+      POSTGRES_DB: douceville
+      POSTGRES_USER: douceville
+      POSTGRES_PASSWORD: $POSTGRES_PASSWORD
+      JWT_SECRET: $JWT_SECRET
+      OPENROUTESERVICE_KEY: ${OPENROUTESERVICE_KEY:-}
+      ROUTING_PROVIDER: ${ROUTING_PROVIDER:-valhalla}
+      VALHALLA_URL: http://valhalla:8002
+      VALHALLA_CONCURRENCY: ${VALHALLA_CONCURRENCY:-8}
+      ADDOK_HOST: ${ADDOK_HOST:-}
+      LOGLEVEL: ${LOGLEVEL:-INFO}
+      PUBLIC_URL: https://${HOST}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USERNAME: ${SMTP_USERNAME:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_FROM: ${SMTP_FROM:-}
+      OIDC_ISSUER_URL: ${OIDC_ISSUER_URL}
+      OIDC_CLIENT_ID: ${OIDC_CLIENT_ID}
+      OIDC_CLIENT_SECRET: ${OIDC_CLIENT_SECRET}
+      OIDC_PROVIDER_NAME: ${OIDC_PROVIDER_NAME:-SSO}
+      OIDC_SCOPES: ${OIDC_SCOPES:-"openid email profile"}
+      OIDC_DEFAULT_PERMS: ${OIDC_DEFAULT_PERMS:-verified}
+      BILLING_ENABLED: ${BILLING_ENABLED:-false}
+      MOLLIE_API_KEY: ${MOLLIE_API_KEY:-}
+      MOLLIE_WEBHOOK_URL: https://${HOST:-}/api/billing/webhook/mollie
     labels:
-      - "traefik.enable=true"
-      - "traefik.http.routers.$COMPOSE_PROJECT_NAME.rule=Host(`$HOST`) && PathPrefix(`$API_PATH`)"
-      - "traefik.http.routers.$COMPOSE_PROJECT_NAME.entrypoints=websecure"
-      - "traefik.http.routers.$COMPOSE_PROJECT_NAME.tls.certresolver=letsencrypt"
-      - "traefik.http.routers.$COMPOSE_PROJECT_NAME.middlewares=$COMPOSE_PROJECT_NAME-stripprefix@docker"
-      - "traefik.http.services.$COMPOSE_PROJECT_NAME.loadbalancer.server.port=3566"
-      - "traefik.http.middlewares.$COMPOSE_PROJECT_NAME-stripprefix.stripprefix.prefixes=$API_PATH"
-      - "traefik.http.middlewares.$COMPOSE_PROJECT_NAME-stripprefix.stripprefix.forceSlash=false"
+      - pangolin.public-resources.$COMPOSE_PROJECT_NAME.name=$COMPOSE_PROJECT_NAME
+      - pangolin.public-resources.$COMPOSE_PROJECT_NAME.full-domain=$HOST
+      - pangolin.public-resources.$COMPOSE_PROJECT_NAME.protocol=http
+      - pangolin.public-resources.$COMPOSE_PROJECT_NAME.ssl=true
+      - pangolin.public-resources.$COMPOSE_PROJECT_NAME.targets[0].method=http
+      - pangolin.public-resources.$COMPOSE_PROJECT_NAME.targets[0].port=3566
       - "homepage.group=$HOME_GROUP"
       - "homepage.name=$HOME_NAME"
       - "homepage.icon=$HOME_ICON"
-      - "homepage.href=https://${HOST}${API_PATH}/docs"
+      - "homepage.href=https://${HOST}"
       - "homepage.description=$HOME_DESCRIPTION"
 
-  db:
-    image: postgis/postgis
+  geodb:
+    image: postgis/postgis:18-3.7
     restart: unless-stopped
+    user: "0:0"
     healthcheck:
-      test: ['CMD-SHELL', 'pg_isready -U $POSTGRES_USER']
+      test: ['CMD-SHELL', 'pg_isready -U douceville']
       interval: 10s
       timeout: 5s
       retries: 5
     volumes:
-      - $JOHNCLOUD_ROOT/$COMPOSE_PROJECT_NAME/db:/var/lib/postgresql/data
+      - '${JOHNCLOUD_ROOT:?Missing JOHNCLOUD_ROOT}/${COMPOSE_PROJECT_NAME:?Missing COMPOSE_PROJECT_NAME}/db:/var/lib/postgresql'
     environment:
-      TZ: $TZ
-      POSTGRES_DB: $POSTGRES_DB
-      POSTGRES_USER: $POSTGRES_USER
+      POSTGRES_DB: douceville
+      POSTGRES_USER: douceville
       POSTGRES_PASSWORD: $POSTGRES_PASSWORD
 
-  addok:
-    # https://github.com/BaseAdresseNationale/addok-docker
-    # curl "http://localhost:7878/search?q=1+rue+de+la+paix+paris"
-    image: etalab/addok
-    depends_on:
-    - addok-redis
+  # Valhalla (ROUTING_PROVIDER=valhalla) : lit les tuiles locales de
+  # $JOHNCLOUD_ROOT/$COMPOSE_PROJECT_NAME/valhalla/tiles (/data/tiles). Aucune
+  # construction ici : les tuiles sont produites par
+  # scripts/build_valhalla_tiles.sh (dépôt douceville) sur une machine de
+  # build, puis copiées dans ce répertoire (rsync --delete). Le service refuse
+  # de démarrer sans tuiles ; après une mise à jour : up -d --force-recreate.
+  valhalla:
+    image: ${VALHALLA_IMAGE:-ghcr.io/valhalla/valhalla:3.9.3}
+    restart: unless-stopped
     volumes:
-    - $JOHNCLOUD_ROOT/$COMPOSE_PROJECT_NAME/addok/addok.conf:/etc/addok/addok.conf
-    - $JOHNCLOUD_ROOT/$COMPOSE_PROJECT_NAME/addok/addok.db:/data/addok.db
-    - $JOHNCLOUD_ROOT/$COMPOSE_PROJECT_NAME/addok/logs:/logs
-    links:
-    - addok-redis:redis
+      - ${JOHNCLOUD_ROOT:?Missing JOHNCLOUD_ROOT}/${COMPOSE_PROJECT_NAME:?Missing COMPOSE_PROJECT_NAME}/valhalla:/data
     environment:
-      WORKERS: 1
-      WORKER_TIMEOUT: 30
-      LOG_QUERIES: 1
-      LOG_NOT_FOUND: 1
-      SLOW_QUERIES: 200
-
-  addok-redis:
-    image: etalab/addok-redis
-    volumes:
-    - $JOHNCLOUD_ROOT/$COMPOSE_PROJECT_NAME/addok/dump.rdb:/data/dump.rdb
+      VALHALLA_CACHE_BYTES: ${VALHALLA_CACHE_BYTES:-300000000}
+      VALHALLA_THREADS: ${VALHALLA_THREADS:-4}
+    healthcheck:
+      test: ['CMD', 'curl', '-fsS', '-o', '/dev/null', 'http://localhost:8002/status']
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      # Carte de connectivité construite au démarrage à partir des tuiles.
+      start_period: 120s
+    command:
+      - bash
+      - -euc
+      - |
+        if [ -z "$$(find /data/tiles -name '*.gph' 2>/dev/null | head -n 1)" ]; then
+          echo "error: no tiles in /data/tiles: build them with scripts/build_valhalla_tiles.sh and copy them to ${JOHNCLOUD_ROOT}/${COMPOSE_PROJECT_NAME}/valhalla/tiles on the host" >&2
+          exit 1
+        fi
+        valhalla_build_config \
+          --mjolnir-tile-dir /data/tiles --mjolnir-tile-extract '' --mjolnir-traffic-extract '' \
+          --mjolnir-use-lru-mem-cache True --mjolnir-max-cache-size "$$VALHALLA_CACHE_BYTES" \
+          --mjolnir-admin '' --mjolnir-timezone '' \
+          --service-limits-isochrone-max-contours 12 --service-limits-isochrone-max-time-contour 120 \
+          > /data/valhalla.json
+        exec valhalla_service /data/valhalla.json "$$VALHALLA_THREADS"
 
 networks:
   default:
