@@ -13,7 +13,6 @@ services:
       WEBPROGRESS_OIDC_CLIENT_SECRET: "${WEBPROGRESS_OIDC_CLIENT_SECRET}"
       WEBPROGRESS_OIDC_SERVER_METADATA_URL: "${WEBPROGRESS_OIDC_SERVER_METADATA_URL}"
       WEBPROGRESS_OIDC_SCOPE: ${WEBPROGRESS_OIDC_SCOPE}
-
       # --- Server ---
       # Public base URL of this server; used to build the /auth redirect URI.
       WEBPROGRESS_BASE_URL: "https://${HOST}"
