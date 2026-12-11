@@ -4,6 +4,7 @@
 services:
   webprogress:
     image: ghcr.io/umaneldi/webprogress-server:latest
+    user: "0:0"
     # ports:
     #   - "8775:8775"
     restart: unless-stopped
