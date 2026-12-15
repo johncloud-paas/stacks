@@ -1,13 +1,13 @@
 #!/bin/bash
 
 ( cd $1 &&
-sudo docker compose down &&
+docker compose down &&
 (if test -f setup_before_up.sh; then
-  sudo ./setup_before_up.sh
+  ./setup_before_up.sh
 fi) &&
-sudo docker compose up -d --remove-orphans &&
+docker compose up -d --remove-orphans &&
 (if test -f setup_after_up.sh; then
-  sudo ./setup_after_up.sh
+  ./setup_after_up.sh
 fi) &&
-sudo docker compose logs -f
+docker compose logs -f
 )
